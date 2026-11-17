@@ -41,7 +41,7 @@ import {
 	tzOffsetMinutes,
 	uploadBinary,
 	xLength,
-	authenticationProperty,
+	authenticationProperties,
 	credentialsDescription,
 } from './GenericFunctions';
 import { legacyProperties } from './LegacyDescription';
@@ -78,8 +78,8 @@ export class PostWire implements INodeType {
 		name: 'postWire',
 		icon: { light: 'file:postwire.svg', dark: 'file:postwire.dark.svg' },
 		group: ['output'],
-		version: [1, 2],
-		defaultVersion: 2,
+		version: [1, 2, 3],
+		defaultVersion: 3,
 		subtitle: '={{$parameter["operation"] + ($parameter["resource"] ? ": " + $parameter["resource"] : "")}}',
 		description:
 			'Publish or schedule posts and videos on TikTok, Instagram Reels, YouTube Shorts, LinkedIn, Facebook, X, Bluesky and more, and articles on WordPress, Dev.to and Hashnode — one idea, a native post written for each network',
@@ -118,7 +118,7 @@ export class PostWire implements INodeType {
 		outputs: [NodeConnectionTypes.Main],
 		credentials: credentialsDescription,
 		properties: [
-			authenticationProperty,
+			...authenticationProperties,
 			...legacyProperties,
 			resourceProperty,
 			...operationProperties,

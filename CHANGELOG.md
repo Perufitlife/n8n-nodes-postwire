@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+### Changed
+- **A PostWire node added from now on starts on Connect Account (OAuth2)**: one button, nothing to copy from another tab. The API key is still there under **Authentication**. Nodes in saved workflows keep the API key and are not changed (the node is now version 3; versions 1 and 2 behave as before).
+
 ## 0.5.0
 
 ### Added

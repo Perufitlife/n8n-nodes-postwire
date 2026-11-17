@@ -28,6 +28,17 @@ export const authenticationProperty: INodeProperties = {
 	],
 	default: 'apiKey',
 };
+// The PostWire node from version 3 on: a node added today starts on the one-button connection (nothing to copy from
+// another tab); the API key is still one click away. Versions 1 and 2 keep 'apiKey', so saved workflows do not change.
+export const OAUTH_DEFAULT_FROM = 3;
+export const authenticationProperties: INodeProperties[] = [
+	{ ...authenticationProperty, displayOptions: { show: { '@version': [1, 2] } } },
+	{
+		...authenticationProperty,
+		default: 'oAuth2',
+		displayOptions: { show: { '@version': [OAUTH_DEFAULT_FROM] } },
+	},
+];
 export const credentialsDescription: INodeCredentialDescription[] = [
 	{ name: 'postWireApi', required: true, displayOptions: { show: { authentication: ['apiKey'] } } },
 	{ name: 'postWireOAuth2Api', required: true, displayOptions: { show: { authentication: ['oAuth2'] } } },
@@ -36,13 +47,15 @@ const CONNECT_CREDENTIAL = 'postWireOAuth2Api';
 
 /** The credential type the node's Authentication parameter names (any context: execute, load options, hooks). */
 export function credentialType(this: IExecuteFunctions | ILoadOptionsFunctions | IHookFunctions): string {
-	let auth: unknown = 'apiKey';
+	const node = this.getNode();
+	const fallback = node.type.endsWith('postWire') && node.typeVersion >= OAUTH_DEFAULT_FROM ? 'oAuth2' : 'apiKey';
+	let auth: unknown = fallback;
 	try {
 		auth = 'getInputData' in this
-			? (this as IExecuteFunctions).getNodeParameter('authentication', 0, 'apiKey')
-			: (this as IHookFunctions).getNodeParameter('authentication', 'apiKey');
+			? (this as IExecuteFunctions).getNodeParameter('authentication', 0, fallback)
+			: (this as IHookFunctions).getNodeParameter('authentication', fallback);
 	} catch {
-		auth = 'apiKey';
+		auth = fallback;
 	}
 	return auth === 'oAuth2' ? CONNECT_CREDENTIAL : 'postWireApi';
 }

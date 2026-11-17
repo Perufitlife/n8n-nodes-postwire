@@ -59,8 +59,36 @@ test('both nodes offer the choice and show the matching credential only', () => 
 		const auth = d.properties.find((p) => p.name === 'authentication');
 		assert.equal(auth.default, 'apiKey');
 		assert.deepEqual(auth.options.map((o) => o.value), ['apiKey', 'oAuth2']);
+		if (N === PostWire) assert.deepEqual(auth.displayOptions.show['@version'], [1, 2]);
 		assert.deepEqual(d.credentials.map((x) => [x.name, x.displayOptions.show.authentication[0]]), [['postWireApi', 'apiKey'], ['postWireOAuth2Api', 'oAuth2']]);
 	}
+});
+
+test('a PostWire node added today (version 3) starts on Connect Account; versions 1 and 2 stay on API Key', () => {
+	const d = new PostWire().description;
+	assert.equal(d.defaultVersion, 3);
+	const auths = d.properties.filter((p) => p.name === 'authentication');
+	assert.equal(auths.length, 2);
+	assert.equal(auths[1].default, 'oAuth2');
+	assert.deepEqual(auths[1].displayOptions.show['@version'], [3]);
+	// Every version-2 field also shows on version 3.
+	for (const p of d.properties) {
+		const v = p.displayOptions && p.displayOptions.show && p.displayOptions.show['@version'];
+		if (v && v.includes(2) && p.name !== 'authentication') assert.ok(v.includes(3), p.name);
+	}
+});
+
+test('a version-3 node with no stored choice uses the OAuth2 credential, a version-2 node the API key', async () => {
+	const answer = () => ok({ email: 'a@b.c', plan: 'free', usage: {} });
+	const c3 = ctx({ version: 3, params: ME, answer });
+	await run(c3);
+	assert.equal(c3.calls[0].authed, 'postWireOAuth2Api');
+	const c2 = ctx({ params: ME, answer });
+	await run(c2);
+	assert.equal(c2.calls[0].authed, 'postWireApi');
+	const c3key = ctx({ version: 3, params: { ...ME, authentication: 'apiKey' }, answer });
+	await run(c3key);
+	assert.equal(c3key.calls[0].authed, 'postWireApi');
 });
 
 test('the OAuth2 credential is PostWire\'s public PKCE client', () => {

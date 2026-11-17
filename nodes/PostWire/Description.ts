@@ -1,7 +1,7 @@
 import type { INodeProperties } from 'n8n-workflow';
 import { PLATFORMS } from './GenericFunctions';
 
-const v2 = { '@version': [2] };
+const v2 = { '@version': [2, 3] };
 
 // Reddit stays in PLATFORMS only for version 1 of the node (LegacyDescription.ts is frozen): PostWire does not publish
 // to it. X came back in 0.4.0: PostWire publishes to X as a pay-per-use add-on of the paid plans (X credits).
