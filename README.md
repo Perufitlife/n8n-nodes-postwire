@@ -93,7 +93,7 @@ TikTok and YouTube only publish video; Instagram needs a photo or a video. The n
 - PostWire refuses the whole call if any selected network is not connected, instead of publishing to half of them.
 - Shared text over a network's limit is shortened for that network (Bluesky 300, Mastodon 500, Instagram 2,200…) instead of failing.
 - **Idempotency Key** (Options): PostWire refuses a second post with the same key for 24 hours. With Smart Distribute the node sets one automatically per execution, so n8n's *Retry On Fail* can never post the same thing twice.
-- **Dry Run** (Options): checks connections, media and length and returns exactly what would go out, per network — without publishing.
+- **Dry Run** (Options): checks connections, text length and your current plan's networks per post, and returns per network whether it is `ready` — without publishing. If one network is not connected, none is ready, because PostWire refuses the whole call. Networks over the plan's number come back with `ready: false` and `held: true`, in the order chosen in **Networks**. It is an estimate: the monthly post limit and the media file itself are checked when you publish.
 
 ## Output
 

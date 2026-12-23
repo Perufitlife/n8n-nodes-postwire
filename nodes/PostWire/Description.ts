@@ -498,7 +498,7 @@ export const postProperties: INodeProperties[] = [
 				type: 'boolean',
 				default: false,
 				description:
-					'Whether to check connections, media and length and return exactly what would be published — without publishing anything',
+					'Whether to check connections, text length and the networks per post of your current plan, and return what would be published, held or refused per network — without publishing anything',
 				displayOptions: { show: { '/operation': ['publish'] } },
 			},
 			{

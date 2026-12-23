@@ -616,11 +616,17 @@ export class PostWire implements INodeType {
 					const conns = ((me.connections as IDataObject[]) || []).filter(
 						(c) => !brandId || c.brand_id === brandId,
 					);
+					// The same two rules PostWire applies to the whole request (0.5.2). One network that is not connected refuses
+					// all of them; and on a plan with a number of networks per post, the first ones in the order chosen go out and
+					// the others are held. The number is the one PostWire answers: null is every network, absent is not guessed.
+					const missing = platforms.filter((p) => !conns.some((c) => c.platform === p));
+					const perPost = ((me.limits as IDataObject | undefined)?.networks_per_post as IDataObject | undefined)?.limit;
+					const goingOut: string[] = [];
 					for (const p of platforms) {
 						const draft = (perPlatform?.[p] as IDataObject) || {};
 						const t = String(draft.text ?? text ?? '');
 						const issues: string[] = [];
-						if (!conns.some((c) => c.platform === p))
+						if (missing.includes(p))
 							issues.push(`${nameOf(p)} is not connected${brandId ? ' to this brand' : ''}`);
 						const max = maxOf(p);
 						// X counts a link as 23 and an emoji as 2. The first post is shortened like any shared text; the posts
@@ -639,10 +645,28 @@ export class PostWire implements INodeType {
 							});
 						const comment = (networkOptions[p] as IDataObject | undefined)?.first_comment;
 						if (!t.trim() && !mediaUrl) issues.push('no text');
+						if (p === 'x' && me.plan === 'free') issues.push('X is available on paid plans, not on Free');
+						// A network refused for its own reason does not use one of the plan's places.
+						let ready = !issues.some((s) => !s.includes('will shorten'));
+						let held = false;
+						if (missing.length && !missing.includes(p)) {
+							ready = false;
+							issues.push(
+								`nothing would be published: ${missing.map(nameOf).join(', ')} not connected. Connect or remove, then run again`,
+							);
+						} else if (ready && typeof perPost === 'number' && perPost >= 0 && goingOut.length >= perPost) {
+							ready = false;
+							held = true;
+							issues.push(
+								`would be held, not published: the current plan sends each post to ${perPost} networks, and ${goingOut.map(nameOf).join(' and ')} come first in 'Networks'`,
+							);
+						}
+						if (ready) goingOut.push(p);
 						push({
 							dryRun: true,
 							platform: p,
-							ready: !issues.some((s) => !s.includes('will shorten')),
+							ready,
+							...(held ? { held: true, code: 'networks_per_post' } : {}),
 							text: t,
 							title: draft.title ?? body.title,
 							tags: draft.tags,

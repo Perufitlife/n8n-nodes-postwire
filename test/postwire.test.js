@@ -179,7 +179,8 @@ test('dry run publishes nothing and reports per network', async () => {
 	});
 	const [out] = await run(c);
 	assert.equal(c.calls.filter((k) => k.url.endsWith('/api/post')).length, 0);
-	assert.equal(out[0].json.ready, true); // shared text is shortened by PostWire, not refused
+	assert.equal(out[0].json.ready, false); // PostWire refuses the whole call when one network is not connected
+	assert.match(out[0].json.issues.join('|'), /will shorten it.*nothing would be published: Bluesky not connected/);
 	assert.equal(out[1].json.ready, false);
 	assert.match(out[1].json.issues[0], /not connected/);
 });

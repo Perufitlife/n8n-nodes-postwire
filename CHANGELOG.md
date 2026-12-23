@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+
+### Fixed
+- **Dry Run says what PostWire would really do with several networks.** On a plan that sends each post to 2 networks it marked every network as ready; now the first ones in the order chosen are `ready` and the others come back with `ready: false`, `held: true` and the reason. The number is read from the account (`GET /api/me`), never assumed.
+- **Dry Run: one network that is not connected makes none ready**, because PostWire refuses the whole call. Each network says which one to connect or remove.
+- **Dry Run: X is not ready on Free**, where PostWire refuses it, and it does not take one of the plan's places.
+
 ## 0.5.1
 
 ### Changed
