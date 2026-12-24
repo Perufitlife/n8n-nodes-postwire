@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.4
+
+### Added
+- **PostWire Trigger: Post Not Public** (`post.not_public`). PostWire checks each post after the network accepts it and sends this event when people cannot see it (made private by the network, removed, never confirmed by TikTok). A post sent as private, or as a TikTok draft, on purpose does not send it. It is optional: the default events and the triggers already saved do not change.
+
+### Fixed
+- The credential help and the README said the free plan has 20 posts a month; it has 10.
+
+### Docs
+- README: how to get one notice per event with Remove Duplicates, and the two things it does not cover.
+
 ## 0.5.3
 
 ### Fixed

@@ -221,7 +221,7 @@ test('the signature helpers agree with the server and reject a forgery of the sa
 test('the trigger offers every event PostWire sends, and is a proper n8n trigger', () => {
 	const d = new PostWireTrigger().description;
 	const offered = d.properties.find((p) => p.name === 'events').options.map((o) => o.value).sort();
-	assert.deepEqual(offered, ['approval.decided', 'approval.requested', 'connection.reauth_required', 'post.failed', 'post.published']);
+	assert.deepEqual(offered, ['approval.decided', 'approval.requested', 'connection.reauth_required', 'post.failed', 'post.not_public', 'post.published']);
 	assert.deepEqual(d.inputs, []);
 	assert.equal(d.webhooks[0].httpMethod, 'POST');
 	assert.equal(d.usableAsTool, undefined);

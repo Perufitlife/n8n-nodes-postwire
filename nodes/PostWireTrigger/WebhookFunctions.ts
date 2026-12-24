@@ -23,6 +23,11 @@ export const EVENTS: Array<{ name: string; value: string; description: string }>
 		description: 'A network refused the post or it could not be sent, with the reason and a code',
 	},
 	{
+		name: 'Post Not Public',
+		value: 'post.not_public',
+		description: 'The network accepted the post and a later check found that people cannot see it',
+	},
+	{
 		name: 'Post Published',
 		value: 'post.published',
 		description: 'A network accepted the post (one event per network), with its ID and link',

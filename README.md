@@ -31,7 +31,7 @@ cd ~/.n8n/nodes && npm install n8n-nodes-postwire
 2. Copy your API key from **API & MCP**.
 3. In n8n, create a **PostWire API** credential, paste the key and press **Test** — it calls `GET /api/me`, so a wrong key fails now rather than at publish time.
 
-Free plan: one brand, 20 posts a month, 2 networks per post, no card. Paid plans send each post to every network you connect.
+Free plan: one brand, 10 posts a month, 2 networks per post, no card. Paid plans send each post to every network you connect.
 
 ## Resources and operations
 
@@ -73,13 +73,21 @@ If a brand's approval rules hold a post for a person (or the API key has "every 
 |---|---|
 | Post Published | A network accepted the post (one event per network), with its ID and link |
 | Post Failed | A network refused it or it could not be sent, with the reason and a `code` |
+| Post Not Public | A network accepted the post, but when PostWire checked later people could not see it: made private by the network, removed, or never confirmed by TikTok. A post sent as private, or as a TikTok draft, on purpose does not send it |
 | Connection Needs Sign-In | A network's sign-in expired or was revoked, with the reconnect link |
 | Approval Requested | A post is held for a person, with each network's text as the approver sees it, the reasons and the dashboard link |
 | Approval Decided | Someone approved or rejected it: the networks approved, rejected and edited, the reason, and when it goes out |
 
-When the workflow is **activated**, the node adds a webhook endpoint to your PostWire account (`POST /api/webhooks`) for the events you picked and keeps its signing secret; when it is **deactivated**, it removes it. Every delivery is checked against the `PostWire-Signature` header (HMAC-SHA256 over `<timestamp>.<raw body>`, at most 5 minutes old) and refused with 401 if it does not match. *Options* → **Networks** and **Brand ID** narrow which events start the workflow. The output is the event (`id`, `type`, `created_at`, `data`) plus `delivery_id`, which stays the same on PostWire's retries: dedupe on it.
+When the workflow is **activated**, the node adds a webhook endpoint to your PostWire account (`POST /api/webhooks`) for the events you picked and keeps its signing secret; when it is **deactivated**, it removes it. Every delivery is checked against the `PostWire-Signature` header (HMAC-SHA256 over `<timestamp>.<raw body>`, at most 5 minutes old) and refused with 401 if it does not match. *Options* → **Networks** and **Brand ID** narrow which events start the workflow. The output is the event (`id`, `type`, `created_at`, `data`) plus `delivery_id`, which stays the same on PostWire's retries.
 
-PostWire calls n8n from the internet, so the instance needs a public **https** address (`WEBHOOK_URL`). A local `http://localhost:5678` cannot receive events; the node says so when you activate it. An account has up to 5 endpoints. Send a test from PostWire (*API & MCP* → *Webhooks* → *Send test*): `webhook.test` always gets through. Events and payloads: [postwire.io/docs/webhooks](https://postwire.io/docs/webhooks/).
+PostWire calls n8n from the internet, so the instance needs a public **https** address (`WEBHOOK_URL`). A local `http://localhost:5678` cannot receive events; the node says so when you activate it. The number of endpoints depends on your plan (2 on Free, 5 on Starter, 10 on Pro). Send a test from PostWire (*API & MCP* → *Webhooks* → *Send test*): `webhook.test` always gets through. Events and payloads: [postwire.io/docs/webhooks](https://postwire.io/docs/webhooks/).
+
+### The same event twice
+
+PostWire sends a delivery again when n8n did not answer in time, even if the workflow had already started. To get one notice per event, put a **Remove Duplicates** node after the trigger: *Remove Items Processed in Previous Executions*, *Value Is New*, value `{{ $json.delivery_id }}`, scope *Node*. Two things it does not do:
+
+- Two copies that arrive at the same moment can both pass, because n8n runs them side by side. PostWire does not send them that way, but a proxy in between could.
+- If a later step fails (the mail server is down), the delivery is already marked as seen, and a repeat will not run that step again. Use **Retry** on the failed execution in n8n: it sends the notice and does not publish anything again.
 
 ## Media: the part that usually fails
 
