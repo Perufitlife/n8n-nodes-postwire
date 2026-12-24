@@ -38,7 +38,10 @@ for (const { json, node, dist, cls } of NODES) {
 	test(`codex ${json}: valid fields and categories`, () => {
 		const c = read(json);
 		assert.strictEqual(c.node, node);
-		assert.strictEqual(c.nodeVersion, '1.0');
+		// n8n's review of 0.5.2 (23-dec-2026): the codex must name the node's current version, not the first one.
+		const d = new (require(path.join(ROOT, dist))[cls])().description;
+		const current = d.defaultVersion ?? (Array.isArray(d.version) ? Math.max(...d.version) : d.version);
+		assert.strictEqual(c.nodeVersion, current.toFixed(1), 'nodeVersion must be the current version of the node');
 		assert.strictEqual(c.codexVersion, '1.0');
 		for (const cat of c.categories) assert.ok(CATEGORIES.includes(cat), `unknown category ${cat}`);
 		// Only the fields n8n documents for a codex: its review refused 0.4.3 for `subcategories` (undocumented).

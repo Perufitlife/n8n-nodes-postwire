@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+
+### Fixed
+- The PostWire node codex file declares `nodeVersion` 3.0, the node's current version (n8n review of 0.5.2). Nothing changes in how the node works.
+
 ## 0.5.2
 
 ### Fixed
