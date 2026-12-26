@@ -167,11 +167,10 @@ Priced per **brand** — one business with all of its networks — not per chann
 
 | | Brands | Posts/month | |
 |---|---|---|---|
-| Free | 1 | 20 | no card |
-| Starter | 3 | 300 | $9/mo |
-| Pro | 10 | 2,000 | $29/mo |
-| Agency | 50 | 15,000 | $99/mo |
-| Scale | 200 | no monthly cap | $299/mo |
+| Free | 1 | 10 | no card |
+| Starter | 3 | 1,000 | $19/mo |
+| Pro | 10 | unlimited (fair use: 10,000) | $29/mo |
+| Agency | 50 | unlimited (fair use: 50,000) | $99/mo |
 
 Current prices: [postwire.io/pricing](https://postwire.io/pricing/).
 
