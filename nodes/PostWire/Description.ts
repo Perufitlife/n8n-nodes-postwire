@@ -381,7 +381,7 @@ export const postProperties: INodeProperties[] = [
 			{ name: 'URL', value: 'url', description: 'A public https link straight to the .mp4 or image file' },
 		],
 		default: 'none',
-		description: 'TikTok and YouTube only publish video; Instagram needs a photo or a video',
+		description: 'YouTube only publishes video; TikTok and Instagram need a photo or a video',
 		displayOptions: { show: { ...postOps, operation: ['publish', 'schedule', 'generate'] } },
 	},
 	{
@@ -432,7 +432,7 @@ export const postProperties: INodeProperties[] = [
 		type: 'dateTime',
 		default: '',
 		required: true,
-		description: 'When to publish (up to 365 days ahead). Connections and media are checked now.',
+		description: "When to publish (up to 365 days ahead), in the workflow's time zone unless the value carries its own, such as 2027-01-15T09:00:00-05:00. Connections and media are checked now.",
 		displayOptions: { show: { ...postOps, operation: ['schedule'], when: ['time'] } },
 	},
 	{
@@ -586,7 +586,7 @@ export const postProperties: INodeProperties[] = [
 				default: '',
 				placeholder: 'e.g. America/Lima',
 				description:
-					"IANA time zone for 'Hour' (Plan Week) or for reading the queue slots of a brand that has none saved (Schedule in the next free slot). Leave empty to use the workflow's time zone.",
+					"IANA time zone for 'Hour' (Plan Week), for a 'Publish At' without its own zone, or for reading the queue slots of a brand that has none saved (Schedule in the next free slot). Leave empty to use the workflow's time zone.",
 				displayOptions: { show: { '/operation': ['planWeek', 'schedule'] } },
 			},
 			{
@@ -660,7 +660,7 @@ export const scheduledPostProperties: INodeProperties[] = [
 				name: 'runAt',
 				type: 'dateTime',
 				default: '',
-				description: 'The new time. Only a post that is still queued can be moved.',
+				description: "The new time, in the workflow's time zone unless the value carries its own. Only a post that is still queued can be moved.",
 			},
 		],
 	},

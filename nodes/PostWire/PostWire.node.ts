@@ -28,6 +28,7 @@ import {
 	apiRequest,
 	checkMediaUrl,
 	classifyMedia,
+	type MediaCheck,
 	describeFailure,
 	draftsPreview,
 	FIRST_COMMENT_NETWORKS,
@@ -37,8 +38,10 @@ import {
 	mediaBlocks,
 	nameOf,
 	needOf,
+	publishInstant,
 	THREAD_NETWORKS,
 	tzOffsetMinutes,
+	unknownIsVideo,
 	uploadBinary,
 	xLength,
 	authenticationProperties,
@@ -65,6 +68,25 @@ function legacyParam(node: INode, name: string): unknown {
 /** A string list option (multipleValues), trimmed, without empty entries. */
 function listOf(v: unknown): string[] {
 	return (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]).map((t) => String(t ?? '').trim()).filter(Boolean);
+}
+
+/** 'Publish At' in the workflow's time zone, or an error that says how to write it. */
+function publishAt(ctx: IExecuteFunctions, value: unknown, timeZone: string, itemIndex: number): string {
+	let at: string | null;
+	try {
+		at = publishInstant(value, timeZone);
+	} catch {
+		throw new NodeOperationError(ctx.getNode(), `'Timezone' is not a known time zone: "${timeZone}"`, {
+			itemIndex,
+			description: 'Use an IANA name such as America/New_York or Europe/Madrid.',
+		});
+	}
+	if (!at)
+		throw new NodeOperationError(ctx.getNode(), `'Publish At' is not a date: "${String(value).slice(0, 60)}"`, {
+			itemIndex,
+			description: `Use a date such as 2027-01-15T09:00 (read in ${timeZone}, the workflow's time zone) or one with its own zone, such as 2027-01-15T09:00:00-05:00. Nothing was scheduled.`,
+		});
+	return at;
 }
 
 function locatorValue(v: unknown): string {
@@ -338,7 +360,7 @@ export class PostWire implements INodeType {
 					if (operation === 'update') {
 						const fields = this.getNodeParameter('updateFields', i, {}) as IDataObject;
 						const body: IDataObject = {};
-						if (fields.runAt) body.run_at = new Date(fields.runAt as string).toISOString();
+						if (fields.runAt) body.run_at = publishAt(this, fields.runAt, this.getTimezone() || 'UTC', i);
 						if (fields.label !== undefined) body.label = fields.label;
 						if (!Object.keys(body).length)
 							throw new NodeOperationError(this.getNode(), 'Nothing to update', {
@@ -442,7 +464,8 @@ export class PostWire implements INodeType {
 				// ---- publish / schedule ----
 				const contentMode =
 					legacyMode ?? (this.getNodeParameter('contentMode', i, 'smart') as string);
-				const kind = classifyMedia(mediaUrl, declared);
+				let kind = classifyMedia(mediaUrl, declared);
+				let media: MediaCheck = { problem: null, kind, checked: mediaSource === 'binary' };
 				const blocked = mediaBlocks(platforms, kind);
 				if (blocked.length) {
 					const wantsVideo = blocked.some((p) => needOf(p) === 'video');
@@ -458,16 +481,16 @@ export class PostWire implements INodeType {
 					);
 				}
 				if (mediaSource === 'url' && mediaUrl && !opts.skipMediaCheck) {
-					const why = await checkMediaUrl(this, mediaUrl, platforms);
-					if (why)
+					media = await checkMediaUrl(this, mediaUrl, platforms, kind);
+					kind = media.kind;
+					if (media.problem)
 						throw new NodeOperationError(this.getNode(), 'The media link cannot be published', {
 							itemIndex: i,
-							description: why,
+							description: media.problem,
 						});
 				}
-				// An unrecognised link goes in as the kind the chosen networks need — the only reading
-				// of it that can succeed.
-				const treatAsVideo = kind === 'video' || (kind === 'unknown' && platforms.some((p) => needOf(p) === 'video'));
+				// A link that neither its address nor its host identifies goes in as the kind the chosen networks need.
+				const treatAsVideo = kind === 'video' || (kind === 'unknown' && unknownIsVideo(platforms));
 
 				let perPlatform: IDataObject | undefined;
 				let text: string | undefined;
@@ -580,13 +603,13 @@ export class PostWire implements INodeType {
 					let runAt = '';
 					if (when === 'nextSlot') runAt = 'next_slot';
 					else {
-						const at = this.getNodeParameter('runAt', i, '') as string;
+						const at = this.getNodeParameter('runAt', i, '');
 						if (!at)
 							throw new NodeOperationError(this.getNode(), "'Publish At' is empty", {
 								itemIndex: i,
 								description: 'Pick a date and time, map one with an expression such as {{ $json.publish_at }}, or set \'When\' to "In the Next Free Queue Slot".',
 							});
-						runAt = new Date(at).toISOString();
+						runAt = publishAt(this, at, (opts.timezone as string)?.trim() || this.getTimezone() || 'UTC', i);
 					}
 					const scheduled = await apiRequest.call(this, 'POST', '/api/schedule', {
 						...body,
@@ -675,6 +698,8 @@ export class PostWire implements INodeType {
 							...(p === 'x' && xReply ? { reply: xReply } : {}),
 							...(comment ? { first_comment: comment } : {}),
 							media_url: mediaUrl || undefined,
+							...(mediaUrl ? { media_checked: media.checked } : {}),
+							...(mediaUrl && !media.checked ? { media_note: media.note || "The file was not checked: 'Skip Media Check' is on." } : {}),
 							issues,
 						});
 					}

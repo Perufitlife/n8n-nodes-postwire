@@ -88,7 +88,7 @@ export const legacyProperties: INodeProperties[] = [
 		default: '',
 		placeholder: 'e.g. https://example.com/video.mp4',
 		description:
-			'A direct link to an .mp4 or an image. TikTok and YouTube will not accept a post without a video, and Instagram needs a photo or a video.',
+			'A direct link to an .mp4 or an image. YouTube will not accept a post without a video, and TikTok and Instagram need a photo or a video.',
 		displayOptions: {
 			show: { ...v1, operation: ['generate', 'publish', 'generateAndPublish', 'schedule'] },
 		},

@@ -63,7 +63,7 @@ test('a TikTok post with no video is refused before any request, naming the fix'
 		params: { resource: 'post', operation: 'publish', platforms: ['tiktok', 'x'], contentMode: 'text', text: 'hi', mediaSource: 'none', options: {} },
 		answer: () => ok({}),
 	});
-	await assert.rejects(run(c), (e) => e instanceof NodeOperationError && /TikTok will not accept a post without a video/.test(e.message) && /Binary File/.test(e.description));
+	await assert.rejects(run(c), (e) => e instanceof NodeOperationError && /TikTok will not accept a post without an image or video/.test(e.message) && /Binary File/.test(e.description));
 	assert.equal(c.calls.length, 0);
 });
 
@@ -77,7 +77,7 @@ test('Drive, Dropbox and SharePoint share links go through: PostWire fetches the
 		'https://contoso.sharepoint.com/:v:/g/clip',
 	]) {
 		assert.equal(G.pageLinkFix(u), null, u);
-		assert.equal(await G.checkMediaUrl(c, u, ['tiktok', 'youtube']), null, u);
+		assert.equal((await G.checkMediaUrl(c, u, ['tiktok', 'youtube'])).problem, null, u);
 	}
 	assert.equal(probed, 0, 'a share link is not probed: the probe would only see the share page');
 	assert.equal(G.pageLinkFix('https://cdn.example.com/clip.mp4'), null);
@@ -91,7 +91,7 @@ test("a link to another platform's post is still named before sending", () => {
 
 test('a web page is passed on: PostWire reads the file it names (og:video / og:image)', async () => {
 	const c = ctx({ answer: () => ({ statusCode: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }) });
-	assert.equal(await G.checkMediaUrl(c, 'https://example.com/watch/123', ['tiktok']), null);
+	assert.equal((await G.checkMediaUrl(c, 'https://example.com/watch/123', ['tiktok'])).problem, null);
 });
 
 test('the media URL check falls back to a 1-byte GET when HEAD is refused, and reads the size', async () => {
@@ -101,19 +101,19 @@ test('the media URL check falls back to a 1-byte GET when HEAD is refused, and r
 				? { statusCode: 405, headers: {} }
 				: { statusCode: 206, headers: { 'content-type': 'video/mp4', 'content-range': 'bytes 0-0/2147483648' } },
 	});
-	const why = await G.checkMediaUrl(c, 'https://example.com/v', ['youtube']);
+	const why = (await G.checkMediaUrl(c, 'https://example.com/v', ['youtube'])).problem;
 	assert.match(why, /2048 MB/);
 	assert.equal(c.calls[1].headers.Range, 'bytes=0-0');
 });
 
 test('an unreachable host never blocks the post (the network decides)', async () => {
 	const c = ctx({ answer: () => { throw new Error('ETIMEDOUT'); } });
-	assert.equal(await G.checkMediaUrl(c, 'https://slow.example.com/v.mp4', ['tiktok']), null);
+	assert.equal((await G.checkMediaUrl(c, 'https://slow.example.com/v.mp4', ['tiktok'])).problem, null);
 });
 
 test('plain http is refused', async () => {
 	const c = ctx({ answer: () => ok({}) });
-	assert.match(await G.checkMediaUrl(c, 'http://example.com/v.mp4', ['tiktok']), /https/);
+	assert.match((await G.checkMediaUrl(c, 'http://example.com/v.mp4', ['tiktok'])).problem, /https/);
 });
 
 test('an API refusal becomes a NodeApiError with the fix (not_connected)', async () => {

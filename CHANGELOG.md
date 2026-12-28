@@ -6,6 +6,10 @@
 - **PostWire Trigger: Post Not Public** (`post.not_public`). PostWire checks each post after the network accepts it and sends this event when people cannot see it (made private by the network, removed, never confirmed by TikTok). A post sent as private, or as a TikTok draft, on purpose does not send it. It is optional: the default events and the triggers already saved do not change.
 
 ### Fixed
+- **Publish At without a time zone** (Post → Schedule and Scheduled Post → Update) is read in the workflow's time zone. It was read in the time zone of the server n8n runs on, so on a server in UTC a post for 09:00 in Lima went out at 04:00. A value with its own zone (`Z`, `-05:00`) is unchanged. **If you had shifted the hour by hand to make up for this, remove the shift.** A date that does not exist is refused before anything is sent.
+- **Photos on TikTok.** The node refused an image for TikTok, which PostWire publishes as a photo post.
+- **Media links with no file extension** go in as what their host says they are; a video sent to Instagram alone went in as a photo.
+- **Dry Run** returns `media_checked`, and `media_note` when the file was not seen (Google Drive, Dropbox and SharePoint share links, web pages), with a hint when the link looks like a folder's.
 - The credential help and the README said the free plan has 20 posts a month; it has 10.
 
 ### Docs

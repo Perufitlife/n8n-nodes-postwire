@@ -39,7 +39,7 @@ Free plan: one brand, 10 posts a month, 2 networks per post, no card. Paid plans
 |---|---|---|
 | **Post** | **Publish** | Publishes now to one or more networks. *Content* can be **Smart Distribute** (one idea in, a native post per network), **Same Text on Every Network**, or **Drafts From a Previous Step** (for approval flows). |
 | | **Write Drafts** | Preview only: writes a native draft per network — right length, hook, hashtags, YouTube title and tags — and publishes nothing. Also returns a readable `preview` for Slack/Telegram/email approval. |
-| | **Schedule** | Queues a post for later: at a time, or **in the next free queue slot** of the brand (*When*). Connections and media are checked **now**, so a missing video shows up while you watch, not at 7am tomorrow. |
+| | **Schedule** | Queues a post for later: at a time, or **in the next free queue slot** of the brand (*When*). Connections and media are checked **now**, so a missing video shows up while you watch, not at 7am tomorrow. A time without its own zone is read in the workflow's time zone. |
 | | **Plan Week** | One topic in, up to seven days of different posts out (a lesson, a mistake, a number, a question, behind the scenes), already scheduled one per day, in the workflow's time zone. Text networks only. *Options* → **Days** (1–7, default 5), **Hour** (0–23, default 10), **Timezone** and **Brand**. |
 | | **Get Status** | Whether a TikTok or YouTube upload has finished processing, or, with PostWire's own ID, where a scheduled post or one waiting for approval stands. |
 | **Scheduled Post** | Get · Get Many · Update · Cancel | Read one post or the queue, move a post to another time, or cancel it. |
@@ -91,7 +91,7 @@ PostWire sends a delivery again when n8n did not answer in time, even if the wor
 
 ## Media: the part that usually fails
 
-TikTok and YouTube only publish video; Instagram needs a photo or a video. The networks **download the file from a link**, with no login — so the most common failure is a link that opens a page instead of the file.
+YouTube only publishes video; TikTok and Instagram need a photo or a video. The networks **download the file from a link**, with no login — so the most common failure is a link that opens a page instead of the file.
 
 - **Media → Binary File** (recommended): put a Google Drive *Download*, HTTP Request or Read File node before PostWire. The node uploads the file (up to 1 GB) and PostWire hosts it for 30 days.
 - **Media → URL**: any public `https://` link (up to 1 GB): the file itself, a Google Drive, Dropbox or SharePoint share link (shared with "anyone with the link" — PostWire fetches the file behind it), or a web page that names its video or image. Before anything is sent, the node checks what it can: reachable without a login, under 1 GB, and a video when a video network is selected. Links to someone else's post (TikTok, YouTube, Instagram, Vimeo) and personal OneDrive pages are named with the fix.
@@ -101,7 +101,7 @@ TikTok and YouTube only publish video; Instagram needs a photo or a video. The n
 - PostWire refuses the whole call if any selected network is not connected, instead of publishing to half of them.
 - Shared text over a network's limit is shortened for that network (Bluesky 300, Mastodon 500, Instagram 2,200…) instead of failing.
 - **Idempotency Key** (Options): PostWire refuses a second post with the same key for 24 hours. With Smart Distribute the node sets one automatically per execution, so n8n's *Retry On Fail* can never post the same thing twice.
-- **Dry Run** (Options): checks connections, text length and your current plan's networks per post, and returns per network whether it is `ready` — without publishing. If one network is not connected, none is ready, because PostWire refuses the whole call. Networks over the plan's number come back with `ready: false` and `held: true`, in the order chosen in **Networks**. It is an estimate: the monthly post limit and the media file itself are checked when you publish.
+- **Dry Run** (Options): checks connections, text length and your current plan's networks per post, and returns per network whether it is `ready` — without publishing. If one network is not connected, none is ready, because PostWire refuses the whole call. Networks over the plan's number come back with `ready: false` and `held: true`, in the order chosen in **Networks**. It is an estimate: the monthly post limit is checked when you publish. `media_checked` says whether the node saw the media file; when it did not (a Google Drive, Dropbox or SharePoint share link, a web page), `media_note` says why.
 
 ## Output
 

@@ -77,7 +77,7 @@ export const PLATFORMS: Array<{ name: string; value: string; mediaNeed: MediaNee
 	{ name: 'Reddit', value: 'reddit', mediaNeed: null, max: 10000 },
 	{ name: 'Slack', value: 'slack', mediaNeed: null, max: 4000 },
 	{ name: 'Telegram', value: 'telegram', mediaNeed: null, max: 4000 },
-	{ name: 'TikTok', value: 'tiktok', mediaNeed: 'video', max: 2200 },
+	{ name: 'TikTok', value: 'tiktok', mediaNeed: 'any', max: 2200 },
 	{ name: 'WordPress', value: 'wordpress', mediaNeed: null, max: 50000 },
 	{ name: 'X (Twitter)', value: 'x', mediaNeed: null, max: 280 },
 	{ name: 'YouTube', value: 'youtube', mediaNeed: 'video', max: 5000 },
@@ -118,6 +118,21 @@ export const REMOTE_MEDIA_MAX_BYTES = 1024 * 1024 * 1024;
 export const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
 
 export type MediaKind = 'video' | 'image' | 'unknown' | 'none';
+
+/** What the media check found: a problem that stops the post, the kind the host declares, and whether the file itself was seen. */
+export interface MediaCheck {
+	problem: string | null;
+	kind: MediaKind;
+	checked: boolean;
+	note?: string;
+}
+
+/**
+ * Whether media nobody could identify goes in as a video: TikTok takes photos too, but a link with no readable type
+ * sent there has always been read as a video, and YouTube takes nothing else.
+ */
+export const unknownIsVideo = (platforms: string[]): boolean =>
+	platforms.some((p) => p === 'tiktok' || needOf(p) === 'video');
 
 /**
  * Video or photo, from the URL alone. Three answers, and "unknown" is never grounds for refusing:
@@ -190,7 +205,8 @@ const MB = (n: number) => `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
 
 /**
  * Checks the media link the way the networks will: is it reachable without a login, is it a file
- * and not a page, and is it a size they accept. Returns a sentence naming the fix, or null.
+ * and not a page, and is it a size they accept. `problem` is a sentence naming the fix, or null; `kind` is what the
+ * host says the file is, for a link whose address does not tell; `checked` is false when the file was not seen.
  *
  * A link we cannot check (the host refuses HEAD, a timeout) is never grounds for refusing: the
  * network is the one that decides, and a false "your link is broken" is worse than none.
@@ -199,18 +215,30 @@ export async function checkMediaUrl(
 	ctx: IExecuteFunctions,
 	url: string,
 	platforms: string[],
-): Promise<string | null> {
+	kind: MediaKind = classifyMedia(url),
+): Promise<MediaCheck> {
+	const refuse = (problem: string): MediaCheck => ({ problem, kind, checked: false });
+	const notSeen = (note: string): MediaCheck => ({ problem: null, kind, checked: false, note });
 	let parsed: URL;
 	try {
 		parsed = new URL(url);
 	} catch {
-		return `'Media URL' is not a valid link: "${url.slice(0, 80)}". Use a full https:// address.`;
+		return refuse(`'Media URL' is not a valid link: "${url.slice(0, 80)}". Use a full https:// address.`);
 	}
 	if (parsed.protocol !== 'https:')
-		return `'Media URL' must start with https:// — TikTok, Instagram and YouTube refuse to download media over plain http.`;
+		return refuse(`'Media URL' must start with https:// — TikTok, Instagram and YouTube refuse to download media over plain http.`);
 	const page = pageLinkFix(url);
-	if (page) return page;
-	if (isShareLink(url)) return null;
+	if (page) return refuse(page);
+	if (isShareLink(url)) {
+		const folder = parsed.hostname.endsWith('dropbox.com')
+			? /^\/(sh|scl\/fo)\//.test(parsed.pathname)
+			: /\/folders\//.test(parsed.pathname);
+		return notSeen(
+			folder
+				? 'The file was not checked: this looks like the link of a folder. Share one file and use its link.'
+				: 'The file was not checked: PostWire opens a share link when it publishes. Make sure anyone with the link can view it.',
+		);
+	}
 
 	const probe = async (method: IHttpRequestMethods, headers: IDataObject = {}) =>
 		(await ctx.helpers.httpRequest({
@@ -230,33 +258,40 @@ export async function checkMediaUrl(
 		if (res.statusCode === 405 || res.statusCode === 403 || res.statusCode === 400)
 			res = await probe('GET', { Range: 'bytes=0-0' });
 	} catch {
-		return null;
+		return notSeen('The file was not checked: its host did not answer.');
 	}
 	const h = (k: string) => String(res.headers?.[k] ?? res.headers?.[k.toLowerCase()] ?? '');
 	if (res.statusCode === 401 || res.statusCode === 403)
-		return `The media link answered ${res.statusCode} (needs a login or has expired). The networks download it from the internet with no credentials, so it must be public — or set 'Media' to "Binary File" and PostWire will host it.`;
-	if (res.statusCode === 404) return `The media link answered 404: there is no file at that address any more.`;
+		return refuse(`The media link answered ${res.statusCode} (needs a login or has expired). The networks download it from the internet with no credentials, so it must be public — or set 'Media' to "Binary File" and PostWire will host it.`);
+	if (res.statusCode === 404) return refuse(`The media link answered 404: there is no file at that address any more.`);
 	if (res.statusCode >= 400)
-		return `The media link answered HTTP ${res.statusCode}, so the networks would not be able to download it either. Check the link opens in a private browser window.`;
+		return refuse(`The media link answered HTTP ${res.statusCode}, so the networks would not be able to download it either. Check the link opens in a private browser window.`);
 
 	// A web page is not refused here: PostWire reads the file the page names (og:video / og:image)
 	// and answers media_unreachable with the reason when there is none.
 	const type = h('content-type').toLowerCase();
+	// Storage hosts often answer application/octet-stream and put the real name in content-disposition.
+	const named = /filename\*?=(?:[\w-]*'[\w-]*')?"?([^";]+)/i.exec(h('content-disposition'))?.[1]?.trim() ?? '';
+	const seen: MediaKind = type.startsWith('video/') ? 'video' : type.startsWith('image/') ? 'image' : classifyMedia(named || '-');
+	const found = kind === 'unknown' ? seen : kind;
 
 	const range = /\/(\d+)\s*$/.exec(h('content-range'));
 	const size = range ? Number(range[1]) : Number(h('content-length')) || 0;
 	if (size > REMOTE_MEDIA_MAX_BYTES)
-		return `The file is ${MB(size)}; PostWire accepts up to ${MB(REMOTE_MEDIA_MAX_BYTES)} per file. Export a shorter or more compressed version (H.264 MP4, 1080p is plenty).`;
+		return refuse(`The file is ${MB(size)}; PostWire accepts up to ${MB(REMOTE_MEDIA_MAX_BYTES)} per file. Export a shorter or more compressed version (H.264 MP4, 1080p is plenty).`);
 
-	const wantsVideo = platforms.some((p) => needOf(p) === 'video');
-	if (wantsVideo && type.startsWith('image/'))
-		return `The link is an image (${type}), and ${platforms
-			.filter((p) => needOf(p) === 'video')
-			.map(nameOf)
-			.join(' and ')} only accept video.`;
+	const videoOnly = platforms.filter((p) => needOf(p) === 'video');
+	if (videoOnly.length && seen === 'image')
+		return refuse(
+			`The link is an image${type.startsWith('image/') ? ` (${type})` : ''}, and ${videoOnly.map(nameOf).join(' and ')} only ${videoOnly.length > 1 ? 'accept' : 'accepts'} video.`,
+		);
+	if (kind === 'video' && seen === 'image' && platforms.includes('tiktok'))
+		return refuse(`The link is an image, but it would be sent to TikTok as a video. Set 'Media Type' (Options) to Image to publish it as a photo post.`);
 	if (platforms.includes('instagram') && /video\/(webm|x-matroska|x-msvideo)/.test(type))
-		return `Instagram accepts MP4 or MOV video, and this file is ${type}. Convert it to H.264 MP4 first.`;
-	return null;
+		return refuse(`Instagram accepts MP4 or MOV video, and this file is ${type}. Convert it to H.264 MP4 first.`);
+	if (type.startsWith('text/html'))
+		return { problem: null, kind: found, checked: false, note: 'The file was not checked: this link opens a web page, and PostWire looks for the file in it when it publishes.' };
+	return { problem: null, kind: found, checked: true };
 }
 
 // --- errors ---------------------------------------------------------------------------------
@@ -279,7 +314,7 @@ export function describeFailure(
 		case 'media_required':
 			return {
 				message: serverMsg || 'This network needs media',
-				description: `TikTok and YouTube only publish video, and Instagram needs a photo or video. Set 'Media' to a direct file URL or to "Binary File" (from a Google Drive, HTTP Request or Read File node), or remove those networks.`,
+				description: `YouTube only publishes video, and TikTok and Instagram need a photo or video. Set 'Media' to a direct file URL or to "Binary File" (from a Google Drive, HTTP Request or Read File node), or remove those networks.`,
 			};
 		case 'media_unreachable':
 			// Since 26-sep-2026 the API looks at the media link once, before ANY network is tried,
@@ -617,6 +652,33 @@ export function tzOffsetMinutes(timeZone: string, at: Date = new Date()): number
 	const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
 	const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
 	return Math.round((at.getTime() - asUtc) / 60000);
+}
+
+/**
+ * 'Publish At' as an instant. A value that carries its zone (Z or an offset) is that instant; one that does not — what
+ * the date picker gives, or a sheet or webhook — is a wall-clock time in `timeZone`, never in the zone of the server
+ * n8n runs on. Returns null when it is not a real date (31 February included).
+ */
+export function publishInstant(value: unknown, timeZone: string): string | null {
+	const iso = (ms: number) => (Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString() : null);
+	if (typeof value === 'number') return iso(value);
+	// A Date, or the Luxon DateTime an expression such as {{ $now.plus(1, 'day') }} gives: already an instant.
+	if (value && typeof value === 'object') return iso(Number(value.valueOf()));
+	const s = String(value ?? '').trim();
+	const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+	if (day) {
+		const d = new Date(Date.UTC(+day[1], +day[2] - 1, +day[3]));
+		if (d.getUTCMonth() !== +day[2] - 1 || d.getUTCDate() !== +day[3]) return null;
+	}
+	const zoned = /(\dz|gmt|utc|\b[ecmp][sd]t|:\d{2}(\.\d+)?\s*(gmt|utc)?\s*[+-]\d{2}:?\d{2})(\s*\(.*\))?$/i;
+	if (zoned.test(s)) return iso(Date.parse(s));
+	const wall = Date.parse(day ? (s.length === 10 ? s : `${s.replace(/^(.{10})\s+/, '$1T')}Z`) : `${s} UTC`);
+	if (!Number.isFinite(wall)) return null;
+	// The offset on each side of the time: equal except around a clock change, where the one that gives the same wall
+	// clock back is right. An hour that the change skips moves forward, as clocks do.
+	const offsets = [-86400000, 86400000].map((d) => tzOffsetMinutes(timeZone, new Date(wall + d)));
+	const right = offsets.find((o) => tzOffsetMinutes(timeZone, new Date(wall + o * 60000)) === o);
+	return iso(wall + (right ?? Math.max(...offsets)) * 60000);
 }
 
 /** A readable one-block preview of the drafts, for Slack/Telegram/email approval steps. */
