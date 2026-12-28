@@ -136,3 +136,34 @@ test('Publish At: sheet formats, clock changes, dates from expressions, and what
 	assert.equal(at({ valueOf: () => d.getTime() }), d.toISOString());
 	for (const bad of ['tomorrow', '', '2027-13-01T09:00', '2027-01-15T25:00', null]) assert.equal(at(bad), null, String(bad));
 });
+
+// The month is used up, a pause of an hour or a day, and a post that went out on some networks only: three causes, three
+// next steps, and one call to PostWire each (the node never sends an accepted network again by itself).
+const post = (platforms, results, extra = {}) => ctx({
+	params: { resource: 'post', operation: 'publish', platforms, contentMode: 'text', text: 'hi', mediaSource: 'none', options: {} },
+	answer: () => ok({ posted: results.filter((r) => r.ok).length, results }), ...extra,
+});
+const MONTH = { ok: false, platform: 'x', error: 'monthly limit reached — 10 posts on Free', code: 'limit_reached' };
+const HOUR = { ok: false, platform: 'x', error: 'paused for this hour', code: 'throttled', retry_after: 900 };
+const DAY = { ok: false, platform: 'x', error: 'daily fair-use limit reached', code: 'daily_limit' };
+
+test('the month used up, a pause and a partial post are told apart, one call each', async () => {
+	const month = post(['x'], [MONTH]);
+	await assert.rejects(run(month), (e) => /this month/.test(e.description) && /Upgrade/.test(e.description) && !/temporary/.test(e.description));
+	assert.equal(sent(month).length, 1);
+
+	for (const [row, when] of [[HOUR, /next full hour/], [DAY, /00:00 UTC/]]) {
+		const c = post(['x'], [row]);
+		await assert.rejects(run(c), (e) => /temporary/.test(e.description) && when.test(e.description) && !/Upgrade|this month/.test(e.description));
+		assert.equal(sent(c).length, 1);
+	}
+
+	for (const [row, hint] of [[MONTH, /this month/], [HOUR, /only the networks that failed/]]) {
+		const c = post(['bluesky', 'x'], [{ ok: true, platform: 'bluesky', id: '9' }, row]);
+		const [out] = await run(c);
+		assert.deepEqual(out.map((o) => [o.json.platform, o.json.ok]), [['bluesky', true], ['x', false]]);
+		assert.equal(out[0].json.hint, undefined);
+		assert.match(out[1].json.hint, hint);
+		assert.equal(sent(c).length, 1);
+	}
+});

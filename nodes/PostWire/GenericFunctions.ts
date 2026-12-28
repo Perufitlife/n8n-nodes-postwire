@@ -344,6 +344,15 @@ export function describeFailure(
 				message: serverMsg || 'Monthly post limit reached',
 				description: `Nothing more will publish this month on the current plan. Upgrade at ${upgrade} — a post counts once per network.`,
 			};
+		// A pause, not the month's limit: upgrading is not the fix, waiting is.
+		case 'daily_limit':
+		case 'throttled': {
+			const until = typeof body?.resets_at === 'string' ? ` (${body.resets_at})` : '';
+			return {
+				message: serverMsg || 'PostWire paused publishing for a while',
+				description: `This is temporary: publishing resumes ${code === 'daily_limit' ? 'at 00:00 UTC' : 'at the next full hour'}${until}. Then send again only the networks that failed; the ones marked ok are already out.`,
+			};
+		}
 		case 'brand_limit_reached':
 			return {
 				message: serverMsg || 'Brand limit reached',
